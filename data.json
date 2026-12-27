@@ -1,0 +1,29 @@
+{
+ "fontes": {
+  "FGV": {
+   "ultima_tentativa": "2026-12-27T16:07-03:00",
+   "ok": true,
+   "ultimo_sucesso": "2026-12-27T16:07-03:00",
+   "erro": ""
+  },
+  "Receita Federal": {
+   "ultima_tentativa": "2026-12-27T16:07-03:00",
+   "ok": true,
+   "ultimo_sucesso": "2026-12-27T16:07-03:00",
+   "erro": ""
+  }
+ },
+ "vistos": {
+  "FGV": [
+   "https://conhecimento.fgv.br/sites/default/files/concursos/receita_concurso_darf_orientacoes_2026-1.pdf",
+   "https://conhecimento.fgv.br/sites/default/files/concursos/rfb_concuro_edital_2026_minuta_rev_mw_17_12_26-1-1_0.pdf",
+   "https://conhecimento.fgv.br/sites/default/files/2026.01.16-termos-de-uso-fgv-conhecimento.pdf",
+   "https://conhecimento.fgv.br/sites/default/files/2026.06.24-aviso-de-privacidade-fgv-conhecimento.pdf",
+   "https://conhecimento.fgv.br/sites/default/files/2026.01.27-aviso-de-cookies-fgv-conhecimento.pdf"
+  ],
+  "Receita Federal": [
+   "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/licitacoes-e-contratos/avisos-de-edital-de-leilao"
+  ]
+ },
+ "itens": []
+}
