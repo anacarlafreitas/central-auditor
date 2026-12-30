@@ -738,5 +738,233 @@ const corrigePvBase=corrigePv; corrigePv=function(){
 
 const toggleFolgaBase=toggleFolga; toggleFolga=function(data){toggleFolgaBase(data);
   if(dt(data).getDay()==5&&(S.folgasTrabalhadas||[]).includes(data)){gen();render()}};
+
+/* ===== Discursiva semanal + errada volta + backup lembrado + monitor sino (30/12/2026) ===== */
+S.dis=Array.isArray(S.dis)?S.dis:[]; S.cadernoErros=Array.isArray(S.cadernoErros)?S.cadernoErros:[];
+S.monVistos=Array.isArray(S.monVistos)?S.monVistos:null; S.monUltimaConsulta=S.monUltimaConsulta||null; S.monErro=S.monErro||'';
+/* --- 1. Discursiva semanal (Tributario d=10 / Aduaneira d=14, alternando) --- */
+function disciplinaDiscursivaTema(tema){const x=DT.find(t=>t[1]==tema);if(x)return x[0];
+  const t=String(tema||'').toLowerCase();
+  if(/aduaneir|importa|exporta|drawback|perdimento|trânsito|transito|entreposto|admissão|admissao/.test(t))return 14;
+  return 10}
+function proximaDiscursiva(){const t=today();
+  const noPlano=tarefasPeriodo(t,add(t,21)).find(x=>x.type=='discursiva');
+  if(noPlano)return{data:noPlano.date,d:(noPlano.d==10||noPlano.d==14)?noPlano.d:10,noPlano:true};
+  let d=t;while(dt(d).getDay()!=6)d=add(d,1); /* proximo sabado */
+  const feitas=S.dis.filter(x=>x.d==10||x.d==14).length;
+  return{data:d,d:feitas%2?14:10,noPlano:false}}
+function discursivaSemanaFeita(){const ini=add(today(),-6);return S.dis.some(x=>x.date>=ini)}
+function telaDiscursivaSemanal(){const p=proximaDiscursiva(),ult=[...S.dis].reverse()[0],
+  media=S.dis.length?(S.dis.reduce((a,x)=>a+(+x.n||0),0)/S.dis.length).toFixed(1):null;
+  return box('Discursiva da semana',`<p><b>${D[p.d].n}</b> — ${br(p.data)} (${p.noPlano?'no calendário':'sábado sugerido'}), 20 a 30 linhas, vale 30 pontos. Alterna Direito Tributário e Legislação Aduaneira.</p>
+  <p>${discursivaSemanaFeita()?'✅ Já houve discursiva nos últimos 7 dias.':'⏳ Nenhuma discursiva registrada nos últimos 7 dias.'}
+  ${ult?` Última nota: <b>${ult.n}/30</b> em ${br(ult.date)}${ult.d!=null&&D[ult.d]?' ('+D[ult.d].n+')':''}.`:''}${media?` Média: <b>${media}/30</b> (mínimo 15).`:''}</p>
+  <p><button class="p" onclick="tab='Simulado';render()">Escrever / registrar nota</button></p>`)}
+const notaDiscBase=notaDisc; notaDisc=function(){const v=V('nd').trim().replace(',','.'),n=+v;
+  if(!v||!(n>=0&&n<=30)){msg='Informe uma nota de 0 a 30.';return render()}
+  const linhas=(S.draft||'').trim()?(S.draft||'').trim().split(/\n/).length:0;
+  S.dis.push({date:today(),n,d:disciplinaDiscursivaTema(S.tema),tema:S.tema||'',linhas});
+  conf='';msg='Nota registrada: '+n+'/30 em '+D[disciplinaDiscursivaTema(S.tema)].n+'.';render()};
+/* flor e carta enxergam a discursiva */
+const estadoFlorBase=estadoFlor; estadoFlor=function(){const f=estadoFlorBase();
+  const ini=add(today(),-6),feita=discursivaSemanaFeita(),
+  media=S.dis.length?S.dis.reduce((a,x)=>a+(+x.n||0),0)/S.dis.length:null;
+  f.discFeita=feita;f.discMedia=media;
+  f.pontos=Math.max(0,Math.min(100,Math.round(f.pontos+(feita?5:0)+(media!=null?media/30*5:0))));
+  if(f.atr<3)f.rotulo=f.pontos>=70?'🌸 florescendo':f.pontos>=40?'🌷 crescendo':f.pontos>0?'🌱 brotando':'🌰 ainda sem estudo registrado';
+  return f};
+const jardimDiscBase=jardim; jardim=function(){let h=jardimDiscBase();const f=estadoFlor();
+  return h.replace(/<\/section>\s*$/,`<p><small>Discursiva na conta da flor: ${f.discFeita?'feita nesta semana (+5)':'nenhuma nos últimos 7 dias'}${f.discMedia!=null?', média '+f.discMedia.toFixed(1)+'/30':''}.</small></p></section>`)};
+/* --- 2. Questao errada volta na revisao de domingo --- */
+registrarQuestao=function(id,ok,segundos,info){const r=S.qProg[id]=S.qProg[id]||{tentativas:0,acertos:0,ultima:null};
+  r.tentativas++; if(ok)r.acertos++; r.ultima=today(); r.ultimoOk=!!ok;
+  if(segundos!=null&&isFinite(segundos))S.qTempo[id]=(S.qTempo[id]||0)+Math.max(0,Math.round(segundos));
+  let e=S.cadernoErros.find(x=>x.id==id&&!x.dominadaEm);
+  if(!ok){if(!e){e=Object.assign({date:today(),id,conferida:!!S.conferida[id],tentativas:0,acertosSeguidos:0},info||{});S.cadernoErros.push(e)}
+    e.tentativas=(e.tentativas||0)+1;e.acertosSeguidos=0;e.ultimaTentativa=today();delete e.melhorouEm;delete e.melhorou;
+    if(info){e.sua=info.sua;e.correta=info.correta;e.x=info.x||e.x;e.p=info.p||e.p;e.d=info.d!=null?info.d:e.d}}
+  else if(e){e.tentativas=(e.tentativas||0)+1;e.acertosSeguidos=(e.acertosSeguidos||0)+1;e.ultimaTentativa=today();
+    if(e.acertosSeguidos>=2){e.dominadaEm=today();e.melhorouEm=today();e.melhorou=1}}
+  else{const dom=S.cadernoErros.find(x=>x.id==id&&x.dominadaEm);if(dom&&!ok){/* tratado acima: reabre via novo registro */}}
+  save();};
+function errosAbertos(){return (S.cadernoErros||[]).filter(e=>!e.dominadaEm)}
+function questoesRetorno(){const banco=[...Q.map(q=>({d:q[0],p:q[2],o:q[3],c:q[4],x:q[5]})),
+  ...(typeof MIX!=='undefined'?MIX.map(q=>({d:q[0],p:q[1],o:q[2],c:q[3],x:q[4]})):[]),
+  ...(typeof FGVN!=='undefined'?FGVN.map(q=>({d:10,p:q[0],o:q[1],c:q[2],x:q[3]})):[])];
+  const porId={},porTexto={};banco.forEach(q=>{porId[qidDe(q.p)]=q;porTexto[q.p]=q});
+  const vistos=new Set(),out=[];
+  errosAbertos().forEach(e=>{const q=porId[e.id]||porTexto[e.p];
+    if(q&&!vistos.has(q.p)){vistos.add(q.p);out.push({...q,id:e.id,retorno:true,conferida:!!S.conferida[e.id]})}});
+  return out}
+function refazerRetorno(){const l=questoesRetorno();
+  if(!l.length){msg='Nenhuma questão errada em aberto para voltar na revisão.';return render()}
+  tab='Simulado';start(l,false)}
+function telaRetorno(){const l=questoesRetorno(),dom=(S.cadernoErros||[]).filter(e=>e.dominadaEm).length,
+  domingo=diaRevisao(today());
+  return box('Questões erradas que voltam',`<p>${l.length} questão(ões) do caderno de erros em aberto${dom?`, ${dom} dominada(s)`:''}. ${domingo?'<b>Hoje é domingo de revisão:</b> elas voltam agora, sinalizadas como retorno.':'Elas reaparecem na revisão de domingo, sinalizadas como retorno.'} Acertar <b>duas vezes seguidas</b> tira do caderno (dominada); errar de novo mantém e conta a tentativa. A reescrita/variação do enunciado fica para o Claude gerar.</p>
+  ${l.length?`<p><button class="p" onclick="refazerRetorno()">Refazer as que voltaram (${l.length})</button></p>`:''}`)}
+const quizRetornoBase=quiz; quiz=function(m){let h=quizRetornoBase(m);const r=S[m];
+  if(r&&r.i<r.l.length&&r.l[r.i]&&r.l[r.i].retorno)
+    h=h.replace('</small>','</small> <span style="display:inline-block;padding:1px 7px;border-radius:99px;font-size:12px;background:#f3d9e8">↩ retorno da revisão</span>');
+  return h};
+const telaCadernoBase=telaCaderno; telaCaderno=function(){let h=telaCadernoBase();
+  return h.replace(/<\/section>\s*$/,`<p><small>↩ Na revisão de domingo as em aberto voltam sinalizadas. Dois acertos seguidos = dominada e sai do caderno; erro mantém e conta tentativa.</small></p></section>`)};
+/* --- 3. Backup lembrado no sino (2 dias) --- */
+function diasSemBackup(){return S.bkp?-days(S.bkp):999}
+function backupVencido(){return diasSemBackup()>=2}
+const collectBase=collect; collect=function(){
+  /* nao deixar o collect original inundar o sino: so itens ja vistos passam por ele;
+     item novo entra uma unica vez via processaMonitor */
+  let itensOriginais=null;
+  if(typeof MON!=='undefined'&&MON&&Array.isArray(MON.itens)){itensOriginais=MON.itens;
+    MON.itens=S.monVistos==null?[]:itensOriginais.filter(n=>S.monVistos.includes(n.id))}
+  try{collectBase()}finally{if(itensOriginais)MON.itens=itensOriginais}
+  if(backupVencido())note('backup-'+(S.bkp||'nunca'),today(),'Faça seu backup',
+    (S.bkp?'Último backup copiado em '+br(S.bkp)+', há '+diasSemBackup()+' dias. ':'Você ainda não copiou backup. ')+
+    'Copie em Mais → Dados e ajuda para não perder o progresso deste aparelho.','Alta','');
+  else{S.hist=S.hist.filter(x=>!String(x.id).startsWith('backup-'))}};
+/* atalho no sino para Dados e ajuda quando o aviso e de backup */
+const bellBase=bell; bell=function(){bellBase();const b=document.getElementById('bell');if(!b)return;
+  if(backupVencido()&&sinoAberto&&!document.getElementById('atalhoBackup')){
+    const p=document.createElement('p');p.id='atalhoBackup';
+    p.innerHTML=`<button class="p" onclick="tab='Dados e ajuda';more=true;render()">Ir para Dados e ajuda e copiar backup</button>`;
+    const sec=b.querySelector('section');if(sec)sec.prepend(p)}};
+/* copiar limpa o aviso: copiar/copiar backup ja gravam S.bkp; aqui so garante historico limpo */
+const copiarBase=copiar; copiar=function(){copiarBase();setTimeout(()=>{if(S.bkp&&!backupVencido()){S.hist=S.hist.filter(x=>!String(x.id).startsWith('backup-'));save();render()}},300)};
+/* --- 4. Monitor diario (GitHub/data.json) -> sino, sem duplicar --- */
+function processaMonitor(j){if(!j||!j.fontes)return 0;
+  MON=j;
+  const itens=Array.isArray(j.itens)?j.itens:[];
+  if(S.monVistos==null){/* primeira vez: linha de base, nao inunda o sino com o historico */
+    S.monVistos=itens.map(n=>n.id).filter(Boolean);
+    itens.forEach(n=>{if(S.hist.some(x=>x.id==n.id)&&!S.monVistos.includes(n.id))S.monVistos.push(n.id)});
+  }
+  let novos=0;
+  itens.forEach(n=>{if(!n.id||S.monVistos.includes(n.id))return;
+    S.monVistos.push(n.id);novos++;
+    note(n.id,n.data||today(),n.titulo||'Novidade oficial',n.resumo||'Link novo na fonte oficial. Confira.',n.imp||'Média',n.url||'')});
+  const datas=Array.isArray(j.datas)?j.datas:[];
+  datas.forEach(d=>{const id='data-'+(d.id||(d.ev+'|'+d.data));
+    if(S.monVistos.includes(id))return;S.monVistos.push(id);novos++;
+    note(id,today(),'Data no documento oficial: '+(d.ev||''),'Data lida no PDF oficial: '+br(d.data)+'. Confira antes de mudar o calendário.','Alta',d.url||'')});
+  const tentativas=Object.values(j.fontes).map(f=>f.ultima_tentativa||f.ultimo_sucesso).filter(Boolean).sort();
+  S.monUltimaConsulta=tentativas.length?tentativas.at(-1):S.monUltimaConsulta;
+  S.monErro='';save();return novos}
+function consultaMonitor(){return fetch('data.json?t='+Date.now(),{cache:'no-store'})
+  .then(r=>{if(!r.ok)throw new Error('data.json '+r.status);return r.json()})
+  .then(j=>{const n=processaMonitor(j);if(typeof aplicaDatas==='function')try{aplicaDatas()}catch(e){}render();return n})
+  .catch(e=>{S.monErro=String(e&&e.message||e);save();return -1})}
+const monitorBase=monitor; monitor=function(){let h='';
+  try{h=monitorBase()}catch(e){h=''}
+  const ult=S.monUltimaConsulta?new Date(S.monUltimaConsulta).toLocaleString('pt-BR'):'ainda não consultado neste aparelho';
+  return h+`<small>Consulta diária automática às fontes oficiais (FGV/Receita) pelo GitHub: última consulta registrada ${esc(ult)}.${S.monErro?' Última tentativa neste aparelho falhou ('+esc(S.monErro)+') — ausência de aviso não significa ausência de novidade.':' Novidade nova entra no sino 🔔, sem repetir.'}</small><br>`};
+/* --- injecao das telas novas --- */
+const renderExtraBase=render; render=function(){renderExtraBase();
+  const app=document.getElementById('app');if(!app||document.getElementById('integrado2'))return;
+  if(!['Início','Calendário','Questões','Simulado'].includes(tab))return;
+  const div=document.createElement('div');div.id='integrado2';
+  div.innerHTML=(tab=='Questões'?telaRetorno():telaDiscursivaSemanal()+telaRetorno());
+  app.append(div)};
+
+/* ===== Reta final + vespera + dia da prova (30/12/2026) =====
+   Ultimas 2 semanas: de 07/03/2027 ate a vespera, so revisao, questoes e simulado.
+   Nada de conteudo novo. Folga sexta e revisao domingo mantidas. */
+const RETA_FINAL='2027-03-07';
+function dataProva(){return typeof PROVA=='function'?PROVA():'2027-03-21'}
+function dataVespera(){return add(dataProva(),-1)}
+function ehRetaFinal(d){return d>=RETA_FINAL&&d<dataVespera()}
+function ehVespera(d){return d==dataVespera()}
+function ehDiaProva(d){return d==dataProva()}
+S.checklistProva=S.checklistProva&&typeof S.checklistProva=='object'?S.checklistProva:{};
+const CHECKLIST_PROVA=[
+ ['documento','Documento oficial com foto separado e conferido'],
+ ['local','Local de prova conferido (endereço, sala e como chegar)'],
+ ['horario','Horários conferidos: manhã 8h–12h e tarde 15h–19h (Brasília); chegar com antecedência'],
+ ['material','Material permitido separado (caneta e o que o edital permitir)'],
+ ['roupa','Roupa e lanche/água do dia seguinte já pensados'],
+ ['descanso','Descanso: nada de simulado pesado nem conteúdo novo; dormir cedo']];
+function toggleChecklistProva(k,on){S.checklistProva[k]=!!on;save();render()}
+function checklistFeitos(){return CHECKLIST_PROVA.filter(([k])=>S.checklistProva[k]).length}
+/* tarefas: reta final sem conteudo novo; vespera leve; prova destacada.
+   Nao apaga nada de S.plan: transforma so a exibicao (e a geracao futura, abaixo). */
+const tarefasDoDiaRetaBase=tarefasDoDia;
+function tarefaEspecial(id,data,t,type,min){S.plan=S.plan||[];
+  let p=S.plan.find(x=>x.id==id);
+  if(!p){p={id,date:data,d:-1,j:null,t,type,min,s:0};S.plan.push(p)}
+  return[p]}
+tarefasDoDia=function(data){
+  if(ehDiaProva(data))return tarefaEspecial('dia-da-prova',data,
+    '🎯 DIA DA PROVA — Auditor-Fiscal RFB: 8h–12h (60 básicas + discursiva) e 15h–19h (80 específicas). Chegue com antecedência, documento em mãos.','simulado',480);
+  if(ehVespera(data))return tarefaEspecial('vespera-leve',data,
+    '🌙 Véspera leve: só revisão leve se quiser, checklist da prova e descanso. Sem simulado pesado, sem conteúdo novo.','revisão',30);
+  const l=tarefasDoDiaRetaBase(data);
+  if(!ehRetaFinal(data))return l;
+  return l.map(p=>{
+    if(p.type=='aprendizagem')return{...p,type:'revisão',t:p.t+' (reta final: revisão, sem conteúdo novo)'};
+    if(p.type=='discursiva')return{...p,type:'revisão',t:'Revisão leve de discursiva já feita (reta final, sem tema novo)'};
+    return p;});};
+/* geracao futura: o plano novo ja nasce sem conteudo novo na reta final */
+const genRetaBase=gen; gen=function(){genRetaBase();
+  (S.plan||[]).forEach(p=>{if(p.s||p.date<RETA_FINAL)return;
+    if(ehVespera(p.date)){p.type='revisão';p.t='Véspera leve: checklist e descanso (sem simulado pesado)';p.min=Math.min(p.min||30,30)}
+    else if(p.type=='aprendizagem'){p.type='revisão';p.t=p.t+' (reta final: revisão, sem conteúdo novo)'}
+    else if(p.type=='discursiva'){p.type='revisão';p.t='Revisão leve de discursiva já feita (reta final)'}});
+  save();};
+/* atraso: vespera e dia da prova nao contam como dia sem estudo */
+atrasoDias=function(){let n=0;for(let d=S.inicio;d<today();d=add(d,1)){
+  if(ehFolga(d)||ehVespera(d)||ehDiaProva(d))continue;
+  const estudou=(S.log||[]).some(x=>x.date==d)||(S.plan||[]).some(x=>x.date==d&&x.s==2);
+  if(!estudou)n++;}return n};
+/* sino: avisos da reta final, vespera e prova, sem duplicar (note ja deduplica por id) */
+const collectRetaBase=collect; collect=function(){collectRetaBase();const t=today();
+  if(t>=add(RETA_FINAL,-7)&&t<dataVespera())
+    note('reta-final',t,'Reta final a partir de '+br(RETA_FINAL),
+      'Últimas 2 semanas antes da prova: só revisão, questões e simulado. Nada de conteúdo novo. Folga na sexta e revisão no domingo continuam.','Alta','');
+  if(t>=add(dataVespera(),-3)&&t<=dataVespera())
+    note('vespera',t,'Véspera leve em '+br(dataVespera()),
+      'Sem simulado pesado: confira documento, local, horário e material, e descanse. Checklist na tela inicial/calendário.','Alta','');
+  if(t>=add(dataProva(),-7)&&t<=dataProva())
+    note('dia-prova',t,'Prova em '+br(dataProva()),
+      'Auditor-Fiscal RFB: 8h–12h e 15h–19h (Brasília). Chegue com antecedência, com documento oficial com foto.','Alta','');};
+/* carta: orientacao da fase */
+const cartaRetaBase=carta; carta=function(){let h=cartaRetaBase();const t=today();
+  const txt=ehDiaProva(t)?'<p><b>🎯 Hoje é o dia da prova.</b> Documento, local e horário conferidos. Boa prova, Ana!</p>'
+    :ehVespera(t)?'<p><b>🌙 Véspera:</b> dia leve, sem simulado pesado e sem conteúdo novo. Faça o checklist e descanse.</p>'
+    :ehRetaFinal(t)?'<p><b>🏁 Reta final:</b> só revisão, questões e simulado — nada de conteúdo novo. Sexta segue folga e domingo, revisão.</p>'
+    :t>=add(RETA_FINAL,-14)?`<p><b>🏁 Reta final começa em ${br(RETA_FINAL)}:</b> a partir daí, só revisão, questões e simulado, sem conteúdo novo.</p>`:'';
+  return txt?h.replace(/<\/section>\s*$/,txt+'</section>'):h};
+/* flor: reta final com revisao/questoes conta a favor; vespera de descanso nao murcha */
+const estadoFlorRetaBase=estadoFlor; estadoFlor=function(){const f=estadoFlorRetaBase();const t=today();
+  f.retaFinal=ehRetaFinal(t);f.vespera=ehVespera(t);f.diaProva=ehDiaProva(t);
+  if(f.retaFinal||f.vespera||f.diaProva){
+    const recentes=(S.log||[]).filter(l=>l.date>=add(t,-6)).length;
+    f.pontos=Math.max(0,Math.min(100,f.pontos+(recentes?5:0)+(f.vespera||f.diaProva?5:0)));
+    if(f.atr<3)f.rotulo=f.diaProva?'🌸 dia da prova — floresceu':f.vespera?'🌷 véspera: descansar também cuida da flor':f.pontos>=70?'🌸 florescendo na reta final':f.pontos>=40?'🌷 crescendo na reta final':f.rotulo;}
+  return f};
+const jardimRetaBase=jardim; jardim=function(){let h=jardimRetaBase();const t=today();
+  const txt=ehDiaProva(t)?'🎯 Dia da prova: a flor fez o caminho dela. Boa prova!'
+    :ehVespera(t)?'🌙 Véspera leve: descansar não murcha a flor — faz parte do plano.'
+    :ehRetaFinal(t)?'🏁 Reta final: revisão, questões e simulado regam a flor; conteúdo novo, não.'
+    :`🏁 Reta final de ${br(RETA_FINAL)} a ${br(add(dataVespera(),-1))}: só revisão, questões e simulado.`;
+  return h.replace(/<\/section>\s*$/,`<p><small>${txt}</small></p></section>`)};
+/* caixa da reta final + checklist, em Inicio/Calendario/Cronograma */
+function telaRetaFinal(){const t=today(),prova=dataProva(),vesp=dataVespera(),feitos=checklistFeitos();
+  const fase=ehDiaProva(t)?'🎯 <b>Hoje é o dia da prova.</b>'
+    :ehVespera(t)?'🌙 <b>Hoje é a véspera:</b> leve, sem simulado pesado, com checklist e descanso.'
+    :ehRetaFinal(t)?'🏁 <b>Você está na reta final:</b> só revisão, questões e simulado.'
+    :`🏁 Reta final de <b>${br(RETA_FINAL)}</b> a <b>${br(add(vesp,-1))}</b> (faltam ${Math.max(0,days(RETA_FINAL))} dia(s) para começar).`;
+  return box('Reta final, véspera e prova',`<p>${fase}</p>
+  <p>Últimas 2 semanas antes da prova de <b>${br(prova)}</b>: <b>só revisão, questões e simulado — nada de conteúdo novo</b>. Folga na <b>sexta</b> e revisão no <b>domingo</b> continuam valendo. Simulados da reta final no plano: 07/03 e 14/03.</p>
+  <p><b>Véspera (${br(vesp)}):</b> leve, sem simulado pesado. <b>Prova (${br(prova)}):</b> 8h–12h e 15h–19h (Brasília), destacada no calendário.</p>
+  <p><b>Checklist da prova (${feitos}/${CHECKLIST_PROVA.length}):</b></p>
+  ${CHECKLIST_PROVA.map(([k,txt])=>`<label style="display:block;margin:4px 0"><input type="checkbox" ${S.checklistProva[k]?'checked':''} onchange="toggleChecklistProva('${k}',this.checked)"> ${txt}</label>`).join('')}
+  <p><small>O checklist fica salvo neste aparelho e vai no backup. Local de prova só sai na divulgação oficial (prevista para 15/03) — confira lá, não chute.</small></p>`)}
+const renderRetaBase=render; render=function(){renderRetaBase();
+  const app=document.getElementById('app');if(!app||document.getElementById('retaFinal'))return;
+  if(!['Início','Calendário','Cronograma'].includes(tab))return;
+  const div=document.createElement('div');div.id='retaFinal';div.innerHTML=telaRetaFinal();app.append(div)};
+
+consultaMonitor();
+
 render();
 </script></body></html>
